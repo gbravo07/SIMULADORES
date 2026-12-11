@@ -1,0 +1,2012 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulador Estación Total Clásica — GOWIN TKS-202 / Topcon GTS-230</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #0b1120;
+      color: #e2e8f0;
+    }
+    .font-lcd {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    /* Carcasa clásica Topcon GTS / GOWIN TKS (amarillo mostaza industrial + gris carbón) */
+    .gowin-body {
+      background: linear-gradient(155deg, #d9a016 0%, #c0880c 52%, #9a6b08 100%);
+      box-shadow:
+        inset 0 2px 4px rgba(255, 255, 255, 0.45),
+        inset 0 -8px 16px rgba(0, 0, 0, 0.45),
+        0 24px 48px rgba(0, 0, 0, 0.7);
+    }
+    .gowin-faceplate {
+      background: linear-gradient(180deg, #334155 0%, #1e293b 100%);
+      box-shadow: inset 0 2px 6px rgba(0,0,0,0.8), 0 1px 1px rgba(255,255,255,0.25);
+    }
+    /* Pantalla LCD retro verde-gris de 4 líneas */
+    .lcd-retro {
+      background: linear-gradient(180deg, #b8cca4 0%, #a5bc91 100%);
+      color: #132213;
+      box-shadow:
+        inset 0 4px 10px rgba(10, 25, 10, 0.42),
+        inset 0 0 2px rgba(0, 0, 0, 0.6);
+      text-shadow: 0 0.5px 0 rgba(255, 255, 255, 0.25);
+    }
+    .lcd-off {
+      background: linear-gradient(180deg, #525d4c 0%, #444e3f 100%);
+      color: transparent;
+      box-shadow: inset 0 4px 12px rgba(0, 0, 0, 0.6);
+    }
+    .lcd-inv {
+      background-color: #132213;
+      color: #b8cca4;
+    }
+    /* Botones físicos clásicos */
+    .hw-btn {
+      user-select: none;
+      transition: transform 0.05s ease, box-shadow 0.05s ease;
+    }
+    .hw-btn:active {
+      transform: translateY(2px);
+    }
+    .btn-f {
+      background: linear-gradient(180deg, #facc15 0%, #eab308 100%);
+      color: #1e293b;
+      box-shadow: 0 3px 0 #854d0e, inset 0 1px 0 rgba(255,255,255,0.6);
+    }
+    .btn-f:active { box-shadow: 0 1px 0 #854d0e; }
+    .btn-dark {
+      background: linear-gradient(180deg, #475569 0%, #334155 100%);
+      color: #f8fafc;
+      box-shadow: 0 3px 0 #0f172a, inset 0 1px 0 rgba(255,255,255,0.2);
+    }
+    .btn-dark:active { box-shadow: 0 1px 0 #0f172a; }
+    .btn-blue {
+      background: linear-gradient(180deg, #2563eb 0%, #1d4ed8 100%);
+      color: #ffffff;
+      box-shadow: 0 3px 0 #1e3a8a, inset 0 1px 0 rgba(255,255,255,0.25);
+    }
+    .btn-blue:active { box-shadow: 0 1px 0 #1e3a8a; }
+    .btn-red {
+      background: linear-gradient(180deg, #dc2626 0%, #b91c1c 100%);
+      color: #ffffff;
+      box-shadow: 0 3px 0 #7f1d1d, inset 0 1px 0 rgba(255,255,255,0.25);
+    }
+    .btn-red:active { box-shadow: 0 1px 0 #7f1d1d; }
+    .btn-green {
+      background: linear-gradient(180deg, #16a34a 0%, #15803d 100%);
+      color: #ffffff;
+      box-shadow: 0 3px 0 #14532d, inset 0 1px 0 rgba(255,255,255,0.25);
+    }
+    .btn-green:active { box-shadow: 0 1px 0 #14532d; }
+
+    /* Resaltado de tecla sugerida en Modo Guiado */
+    @keyframes pulseRing {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.9), 0 3px 0 #0f172a; }
+      50% { box-shadow: 0 0 0 6px rgba(56, 189, 248, 0), 0 3px 0 #0f172a; }
+    }
+    .guide-highlight {
+      animation: pulseRing 1.4s infinite;
+      outline: 2px solid #38bdf8;
+      outline-offset: 1px;
+    }
+
+    @keyframes dashMove {
+      to { stroke-dashoffset: -20; }
+    }
+    .laser-line {
+      stroke-dasharray: 6 4;
+      animation: dashMove 0.75s linear infinite;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Barra Superior -->
+  <header class="bg-slate-900/95 border-b border-slate-800 px-4 py-3 sticky top-0 z-30 backdrop-blur">
+    <div class="max-w-[1600px] mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-400/40 flex items-center justify-center text-amber-400 font-bold text-lg">
+          ✛
+        </div>
+        <div>
+          <h1 class="text-sm sm:text-base font-bold text-white leading-tight">Simulador Estación Total Clásica — GOWIN TKS-202 / Topcon GTS-230</h1>
+          <p class="text-[11px] text-slate-400">Colector de Datos (4 líneas LCD) • Cambio de Estación y Cierre UTM (Machala)</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <!-- Modo Guiado / Evaluación -->
+        <div class="flex bg-slate-800 p-1 rounded-xl border border-slate-700 text-xs font-medium">
+          <button id="btnModeGuided" onclick="setAppMode('guided')" class="px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-semibold transition">
+            Modo Guiado
+          </button>
+          <button id="btnModeExam" onclick="setAppMode('exam')" class="px-3 py-1.5 rounded-lg text-slate-300 hover:text-white transition">
+            Modo Evaluación
+          </button>
+        </div>
+        <!-- Botón Sonido -->
+        <button id="btnSound" onclick="toggleSound()" class="px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition" title="Activar/Silenciar Beep">
+          🔊 Beep
+        </button>
+        <!-- Reiniciar -->
+        <button onclick="resetPractice()" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-200 transition">
+          ↺ Reiniciar
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- Layout Principal Responsivo -->
+  <main class="flex-1 max-w-[1600px] w-full mx-auto p-3 sm:p-4 grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+
+    <!-- ========================================================= -->
+    <!-- COLUMNA IZQUIERDA: PANEL DE CAMPO INTERACTIVO             -->
+    <!-- ========================================================= -->
+    <section class="lg:col-span-4 space-y-4">
+      <!-- Mapa 2D Cenital -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="text-sm font-bold text-slate-100 flex items-center gap-2">
+            <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+            Campo Topográfico (Vista Cenital)
+          </h2>
+          <span class="text-[11px] font-mono text-slate-400">UTM • Norte ↑</span>
+        </div>
+
+        <div class="relative bg-slate-950 rounded-xl border border-slate-800 overflow-hidden">
+          <svg id="fieldMap" viewBox="0 0 360 250" class="w-full h-auto block select-none">
+            <defs>
+              <pattern id="gridOld" width="30" height="30" patternUnits="userSpaceOnUse">
+                <path d="M 30 0 L 0 0 0 30" fill="none" stroke="#1e293b" stroke-width="0.8"/>
+              </pattern>
+            </defs>
+            <rect width="360" height="250" fill="url(#gridOld)" />
+
+            <!-- Línea de visual -->
+            <line id="svgSightLine" x1="0" y1="0" x2="0" y2="0" stroke="#ef4444" stroke-width="2" class="laser-line hidden" />
+
+            <!-- Punto 0 (Ref. Atrás): N=9636540, E=621135 -> x: 280, y: 55 -->
+            <g class="cursor-pointer" onclick="movePrism('0')">
+              <circle cx="280" cy="55" r="14" fill="rgba(56, 189, 248, 0.14)" />
+              <polygon points="280,47 287,60 273,60" fill="#38bdf8" stroke="#0284c7" stroke-width="1.5"/>
+              <text x="280" y="38" text-anchor="middle" fill="#bae6fd" font-size="11" font-weight="700">Pt 0 (Ref. Atrás)</text>
+            </g>
+
+            <!-- Punto 1 (Estación inicial): N=9636500, E=621100 -> x: 185, y: 195 -->
+            <g class="cursor-pointer" onclick="movePrism('1')">
+              <circle cx="185" cy="195" r="14" fill="rgba(250, 204, 21, 0.14)" />
+              <polygon points="185,187 192,200 178,200" fill="#facc15" stroke="#ca8a04" stroke-width="1.5"/>
+              <text x="185" y="220" text-anchor="middle" fill="#fef08a" font-size="11" font-weight="700">Pt 1 (Est. Inicial)</text>
+            </g>
+
+            <!-- Punto 2 (Punto de cambio): N=9636528.6, E=621065.4 -> x: 85, y: 95 -->
+            <g class="cursor-pointer" onclick="movePrism('2')">
+              <circle cx="85" cy="95" r="14" fill="rgba(52, 211, 153, 0.14)" />
+              <polygon points="85,87 92,100 78,100" fill="#34d399" stroke="#059669" stroke-width="1.5"/>
+              <text x="85" y="78" text-anchor="middle" fill="#a7f3d0" font-size="11" font-weight="700">Pt 2 (Cambio)</text>
+            </g>
+
+            <!-- Icono Estación Total -->
+            <g id="svgStationIcon" transform="translate(185, 195)">
+              <circle cx="0" cy="0" r="18" fill="none" stroke="#eab308" stroke-width="2" stroke-dasharray="4 3"/>
+              <rect x="-8" y="-11" width="16" height="14" rx="3" fill="#eab308" stroke="#1e293b" stroke-width="1.5"/>
+              <circle cx="0" cy="-4" r="3" fill="#0f172a"/>
+              <text x="0" y="-15" text-anchor="middle" fill="#fde047" font-size="9" font-weight="700">ESTACIÓN</text>
+            </g>
+
+            <!-- Icono Prisma -->
+            <g id="svgPrismIcon" transform="translate(280, 55)">
+              <circle cx="0" cy="0" r="15" fill="none" stroke="#ef4444" stroke-width="2"/>
+              <circle cx="0" cy="0" r="5" fill="#ef4444" stroke="#ffffff" stroke-width="1.5"/>
+              <text x="0" y="24" text-anchor="middle" fill="#fca5a5" font-size="9" font-weight="700">PRISMA</text>
+            </g>
+          </svg>
+
+          <!-- Indicadores de Burbuja y Retículo -->
+          <div class="absolute bottom-2 left-2 flex gap-2">
+            <div class="bg-slate-900/90 border border-slate-700 rounded-lg p-1.5 flex flex-col items-center w-16">
+              <div class="w-7 h-7 rounded-full bg-slate-800 border border-slate-600 relative flex items-center justify-center">
+                <div class="w-2.5 h-2.5 rounded-full border border-slate-500/70"></div>
+                <div id="bubbleDot" class="w-2 h-2 rounded-full bg-red-500 absolute transition-all duration-300" style="transform: translate(5px, -4px);"></div>
+              </div>
+              <span id="bubbleLabel" class="text-[9px] font-bold text-red-400 mt-1">DESNIV.</span>
+            </div>
+            <div class="bg-slate-900/90 border border-slate-700 rounded-lg p-1.5 flex flex-col items-center w-16">
+              <div class="w-7 h-7 rounded-full bg-slate-950 border border-slate-600 relative flex items-center justify-center overflow-hidden">
+                <div class="w-full h-[1px] bg-emerald-500/60 absolute"></div>
+                <div class="h-full w-[1px] bg-emerald-500/60 absolute"></div>
+                <div id="reticlePrism" class="w-2 h-2 rounded-full bg-red-500 border border-white absolute transition-all duration-300" style="transform: translate(9px, 7px);"></div>
+              </div>
+              <span id="reticleLabel" class="text-[9px] font-bold text-slate-400 mt-1">SIN VISAR</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Controles Físicos de Campo -->
+        <div class="mt-3 space-y-2.5">
+          <!-- Nivelación y Traslado -->
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btnLevel" onclick="levelStation()" class="py-2 px-3 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center justify-center gap-1.5">
+              <span>◎</span> Nivelar Equipo
+            </button>
+            <button id="btnTransfer" onclick="transferStation()" class="py-2 px-3 rounded-xl text-xs font-bold bg-amber-600 hover:bg-amber-500 text-white transition flex items-center justify-center gap-1.5">
+              <span>⇄</span> Trasladar a Pt 2
+            </button>
+          </div>
+
+          <!-- Prisma y Colimación -->
+          <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-semibold text-rose-400">Cadenero (Prisma) y Telescopio</span>
+              <span id="lblFieldSummary" class="text-[11px] font-mono text-slate-300">Est: Pt 1 | Pr: Pt 0</span>
+            </div>
+            <div class="grid grid-cols-4 gap-1.5">
+              <button id="btnPr0" onclick="movePrism('0')" class="py-1.5 rounded-lg text-xs font-semibold border transition">Pt 0</button>
+              <button id="btnPr1" onclick="movePrism('1')" class="py-1.5 rounded-lg text-xs font-semibold border transition">Pt 1</button>
+              <button id="btnPr2" onclick="movePrism('2')" class="py-1.5 rounded-lg text-xs font-semibold border transition">Pt 2</button>
+              <button id="btnAim" onclick="aimAtPrism()" class="py-1.5 rounded-lg text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white transition">Visar ⌖</button>
+            </div>
+          </div>
+
+          <!-- Flexómetro y Bastón -->
+          <div class="grid grid-cols-2 gap-2.5">
+            <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5">
+              <div class="text-[11px] text-slate-400">Flexómetro (AL. INS real)</div>
+              <div id="lblRealInstH" class="text-lg font-mono font-bold text-amber-400 mt-0.5">1.452 m</div>
+              <div class="text-[10px] text-slate-500">Pt 1: 1.452 | Pt 2: 1.563</div>
+            </div>
+            <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-2.5">
+              <div class="text-[11px] text-slate-400">Bastón (ALT. PR real)</div>
+              <div class="flex items-center justify-between mt-0.5">
+                <span id="lblRealPrismH" class="text-lg font-mono font-bold text-rose-400">1.650 m</span>
+                <div class="flex gap-1">
+                  <button onclick="adjustRealPrismH(-0.05)" class="w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200">-</button>
+                  <button onclick="adjustRealPrismH(0.05)" class="w-6 h-6 rounded bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200">+</button>
+                </div>
+              </div>
+              <div class="text-[10px] text-slate-500">Verifica que coincida</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Libreta de Campo (Coordenadas UTM Machala) -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl">
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="text-sm font-bold text-slate-100">Libreta de Campo (UTM Machala)</h3>
+          <span class="text-[11px] text-slate-400">Datos iniciales</span>
+        </div>
+        <div class="space-y-2 text-xs font-mono">
+          <div class="bg-slate-950 border border-slate-800 rounded-xl p-2.5">
+            <div class="font-bold text-amber-400 mb-0.5">Pt 1 (Estación Inicial — ESTACION)</div>
+            <div class="grid grid-cols-3 text-slate-300 text-[11px]">
+              <span>N: 9636500.000</span>
+              <span>E: 621100.000</span>
+              <span>Z: 5.000</span>
+            </div>
+          </div>
+          <div class="bg-slate-950 border border-slate-800 rounded-xl p-2.5">
+            <div class="font-bold text-sky-400 mb-0.5">Pt 0 (Referencia Atrás — ESTACION)</div>
+            <div class="grid grid-cols-3 text-slate-300 text-[11px]">
+              <span>N: 9636540.000</span>
+              <span>E: 621135.000</span>
+              <span>Z: 5.150</span>
+            </div>
+          </div>
+          <div class="bg-slate-950/60 border border-slate-800/80 rounded-xl p-2 text-[11px] text-slate-400 font-sans">
+            <strong class="text-emerald-400">Pt 2 (Cambio):</strong> Coordenadas desconocidas hasta medirlo desde Pt 1 en <span class="font-mono text-slate-200">F3: PUNTO ADEL/RAD</span>.
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- COLUMNA CENTRAL: ESTACIÓN TOTAL GOWIN TKS-202 / TOPCON    -->
+    <!-- ========================================================= -->
+    <section class="lg:col-span-4 flex flex-col items-center">
+      <div class="gowin-body w-full max-w-[400px] rounded-[2rem] p-4 sm:p-5 border-2 border-amber-300/40 relative">
+        <!-- Encabezado de marca -->
+        <div class="flex items-center justify-between px-1 mb-2.5">
+          <div class="flex items-center gap-2">
+            <span class="text-sm font-black tracking-widest text-slate-950 italic">GOWIN</span>
+            <span class="text-[10px] font-bold text-slate-900/80">/ TOPCON GTS</span>
+          </div>
+          <span class="text-[10px] font-mono font-bold bg-slate-950/85 text-amber-400 px-2 py-0.5 rounded">TKS-202</span>
+        </div>
+
+        <!-- Marco gris oscuro de pantalla y teclas F1-F4 -->
+        <div class="gowin-faceplate rounded-2xl p-3">
+          <!-- Pantalla LCD 4 líneas exacta -->
+          <div id="lcdContainer" class="lcd-retro font-lcd rounded-lg px-2.5 py-2 h-[142px] flex flex-col justify-between select-none overflow-hidden text-[13px] leading-tight">
+            <div id="lcdLine1" class="whitespace-pre truncate h-[24px] flex items-center justify-between"></div>
+            <div id="lcdLine2" class="whitespace-pre truncate h-[24px] flex items-center justify-between"></div>
+            <div id="lcdLine3" class="whitespace-pre truncate h-[24px] flex items-center justify-between"></div>
+            <div id="lcdLine4" class="grid grid-cols-4 gap-1 border-t border-[#132213]/35 pt-1 text-[11px] font-bold text-center h-[26px] items-center">
+              <span id="sk1" onclick="pressF(1)" class="cursor-pointer truncate"></span>
+              <span id="sk2" onclick="pressF(2)" class="cursor-pointer truncate"></span>
+              <span id="sk3" onclick="pressF(3)" class="cursor-pointer truncate"></span>
+              <span id="sk4" onclick="pressF(4)" class="cursor-pointer truncate"></span>
+            </div>
+          </div>
+
+          <!-- 4 Botones Amarillos F1 - F4 alineados -->
+          <div class="grid grid-cols-4 gap-2 mt-2.5">
+            <button id="keyF1" onclick="pressF(1)" class="hw-btn btn-f py-1.5 rounded-lg text-xs font-black">F1</button>
+            <button id="keyF2" onclick="pressF(2)" class="hw-btn btn-f py-1.5 rounded-lg text-xs font-black">F2</button>
+            <button id="keyF3" onclick="pressF(3)" class="hw-btn btn-f py-1.5 rounded-lg text-xs font-black">F3</button>
+            <button id="keyF4" onclick="pressF(4)" class="hw-btn btn-f py-1.5 rounded-lg text-xs font-black">F4</button>
+          </div>
+        </div>
+
+        <!-- Teclado Físico Principal -->
+        <div class="mt-3 bg-slate-900/90 rounded-2xl p-3 border border-slate-800 shadow-inner">
+          <!-- Fila de control superior: POWER, MENU, ESC, ENT -->
+          <div class="grid grid-cols-4 gap-2 mb-2.5">
+            <button id="keyPOWER" onclick="pressPower()" class="hw-btn btn-red py-2 rounded-xl text-[11px] font-bold">POWER</button>
+            <button id="keyMENU" onclick="pressMenu()" class="hw-btn btn-blue py-2 rounded-xl text-[11px] font-bold">MENU</button>
+            <button id="keyESC" onclick="pressEsc()" class="hw-btn btn-dark py-2 rounded-xl text-[11px] font-bold">ESC</button>
+            <button id="keyENT" onclick="pressEnt()" class="hw-btn btn-green py-2 rounded-xl text-[11px] font-bold">ENT</button>
+          </div>
+
+          <!-- Teclado numérico + flechas -->
+          <div class="grid grid-cols-4 gap-2">
+            <button onclick="pressKeyChar('7')" class="hw-btn btn-dark py-2 rounded-xl text-sm font-bold flex flex-col items-center leading-none">
+              <span>7</span><span class="text-[8px] text-slate-400 mt-0.5">PQRS</span>
+            </button>
+            <button onclick="pressKeyChar('8')" class="hw-btn btn-dark py-2 rounded-xl text-sm font-bold flex flex-col items-center leading-none">
+              <span>8</span><span class="text-[8px] text-slate-400 mt-0.5">TUV</span>
+            </button>
+            <button onclick="pressKeyChar('9')" class="hw-btn btn-dark py-2 rounded-xl text-sm font-bold flex flex-col items-center leading-none">
+              <span>9</span><span class="text-[8px] text-slate-400 mt-0.5">WXYZ</span>
+            </button>
+            <button onclick="pressArrow('up')" class="hw-btn btn-dark py-2 rounded-xl text-sm font-bold text-amber-400">▲</button>
+
+            <button onclick="pressKeyChar('4')" class="hw-btn btn-dark py-2 rounded-xl text-sm font-bold flex flex-col items-center leading-none">
+              <span>4</span><span class="text-[8px] text-slate-400 mt-0.5">GHI</span>
+            </button>
+            <button onclick="pressKeyChar('5')" class="hw-btn btn-dark py-2 rounded-xl text-sm font-bold flex flex-col items-center leading-none">
+              <span>5</span><span class="text-[8px] text-slate-400 mt-0.5">JKL</span>
+            </button>
+            <button onclick="pressKeyChar('6')" class="hw-btn btn-dark py-2 rounded-xl text-sm font-bold flex flex-col items-center leading-none">
+              <span>6</span><span class="text-[8px] text-slate-400 mt-0.5">MNO</span>
+            </button>
+            <button onclick="pressArrow('down')" class="hw-btn btn-dark py-2 rounded-xl text-sm font-bold text-amber-400">▼</button>
+
+            <button onclick="pressKeyChar('1')" class="hw-btn btn-dark py-2 rounded-xl text-sm font-bold flex flex-col items-center leading-none">
+              <span>1</span><span class="text-[8px] text-slate-400 mt-0.5">ABC</span>
+            </button>
+            <button onclick="pressKeyChar('2')" class="hw-btn btn-dark py-2 rounded-xl text-sm font-bold flex flex-col items-center leading-none">
+              <span>2</span><span class="text-[8px] text-slate-400 mt-0.5">DEF</span>
+            </button>
+            <button onclick="pressKeyChar('3')" class="hw-btn btn-dark py-2 rounded-xl text-sm font-bold flex flex-col items-center leading-none">
+              <span>3</span><span class="text-[8px] text-slate-400 mt-0.5">EST</span>
+            </button>
+            <button onclick="pressArrow('left')" class="hw-btn btn-dark py-2 rounded-xl text-sm font-bold text-slate-300">◄</button>
+
+            <button onclick="pressKeyChar('0')" class="hw-btn btn-dark py-2 rounded-xl text-sm font-bold">0</button>
+            <button onclick="pressKeyChar('.')" class="hw-btn btn-dark py-2 rounded-xl text-sm font-bold">.</button>
+            <button onclick="pressKeyChar('-')" class="hw-btn btn-dark py-2 rounded-xl text-sm font-bold">-</button>
+            <button onclick="pressArrow('right')" class="hw-btn btn-dark py-2 rounded-xl text-sm font-bold text-slate-300">►</button>
+          </div>
+
+          <p class="text-[10px] text-slate-400 text-center mt-2.5">
+            Puedes escribir directo con el teclado de tu PC (letras, números, Enter, Esc, F1–F4).
+          </p>
+        </div>
+      </div>
+
+      <!-- Memoria Visible Desplegable -->
+      <details class="w-full max-w-[400px] mt-4 bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+        <summary class="px-4 py-3 text-xs font-bold text-slate-200 cursor-pointer hover:bg-slate-800/60 flex items-center justify-between select-none">
+          <span>💾 Ver Puntos Guardados en Memoria</span>
+          <span id="memCountBadge" class="font-mono text-[11px] bg-slate-800 px-2 py-0.5 rounded-full text-amber-400">0 pts</span>
+        </summary>
+        <div id="memoryTableBody" class="px-4 pb-3 pt-1 text-[11px] font-mono space-y-1.5 border-t border-slate-800 max-h-48 overflow-y-auto">
+          <div class="text-slate-500 font-sans py-2">Aún no hay puntos registrados en el archivo.</div>
+        </div>
+      </details>
+    </section>
+
+    <!-- ========================================================= -->
+    <!-- COLUMNA DERECHA: GUÍA PASO A PASO Y EVALUACIÓN            -->
+    <!-- ========================================================= -->
+    <section class="lg:col-span-4 space-y-4">
+
+      <!-- Tarjeta de Evaluación del Docente (se muestra al cerrar sobre Pt 1) -->
+      <div id="evalCard" class="hidden bg-slate-900 border-2 rounded-2xl p-4 shadow-xl">
+        <div class="flex items-center justify-between mb-2">
+          <h3 class="text-sm font-bold text-white flex items-center gap-2">
+            <span>🎓</span> Resultado de Evaluación del Docente
+          </h3>
+          <span id="evalPill" class="px-2.5 py-0.5 rounded-full text-xs font-bold"></span>
+        </div>
+        <p id="evalSummary" class="text-xs text-slate-300 mb-3"></p>
+
+        <div class="bg-slate-950 rounded-xl border border-slate-800 p-2.5 text-[11px] font-mono space-y-1.5">
+          <div class="grid grid-cols-4 text-[10px] text-slate-400 border-b border-slate-800 pb-1">
+            <span>Eje</span>
+            <span>Orig. Pt 1</span>
+            <span>Medido</span>
+            <span>Error</span>
+          </div>
+          <div class="grid grid-cols-4">
+            <span class="text-slate-400 font-bold">N</span>
+            <span>9636500.000</span>
+            <span id="evN">-</span>
+            <span id="evErrN" class="font-bold">-</span>
+          </div>
+          <div class="grid grid-cols-4">
+            <span class="text-slate-400 font-bold">E</span>
+            <span>621100.000</span>
+            <span id="evE">-</span>
+            <span id="evErrE" class="font-bold">-</span>
+          </div>
+          <div class="grid grid-cols-4">
+            <span class="text-slate-400 font-bold">Z</span>
+            <span>5.000</span>
+            <span id="evZ">-</span>
+            <span id="evErrZ" class="font-bold">-</span>
+          </div>
+          <div class="border-t border-slate-800 pt-1.5 flex items-center justify-between">
+            <span class="text-slate-400 font-sans">Error 3D Total (Tolerancia ≤ 10 mm):</span>
+            <span id="evErr3D" class="font-bold">-</span>
+          </div>
+        </div>
+
+        <div id="evDiag" class="mt-3 space-y-1.5 text-xs"></div>
+      </div>
+
+      <!-- Pista Dinámica (Modo Guiado) -->
+      <div id="guidedCard" class="bg-gradient-to-br from-amber-500/15 to-slate-900 border border-amber-500/40 rounded-2xl p-4 shadow-xl">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-xs font-bold uppercase tracking-wider text-amber-400">Guía Paso a Paso</span>
+          <span id="guidePhaseBadge" class="text-[11px] font-mono bg-amber-500/20 text-amber-300 px-2 py-0.5 rounded-full">Fase 1</span>
+        </div>
+        <p id="guideText" class="text-sm text-slate-100 leading-relaxed"></p>
+        <div id="autoFillWrap" class="mt-3 hidden">
+          <button onclick="autoFillCurrentField()" class="px-3 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/40 text-xs font-semibold text-sky-300 transition">
+            ⚡ Autocompletar campo actual
+          </button>
+        </div>
+      </div>
+
+      <!-- Checklist de Fases (Modo Guiado) -->
+      <div id="checklistCard" class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl">
+        <h3 class="text-sm font-bold text-slate-100 mb-3">Progreso del Cambio de Estación</h3>
+        <div id="phaseList" class="space-y-2 text-xs"></div>
+      </div>
+
+      <!-- Aviso Modo Evaluación -->
+      <div id="examCard" class="hidden bg-slate-900 border border-indigo-500/40 rounded-2xl p-4 shadow-xl">
+        <h3 class="text-sm font-bold text-indigo-300 mb-1.5">Modo Evaluación (Sin Ayudas)</h3>
+        <p class="text-xs text-slate-300 leading-relaxed">
+          Las pistas, resaltados de botones y el autocompletado están desactivados. Estaciona en <strong>Pt 1</strong> (orientando a <strong>Pt 0</strong>), levanta <strong>Pt 2</strong> en <strong>PUNTO ADEL/RAD</strong>, traslada el equipo a <strong>Pt 2</strong>, carga <strong>Pt 2</strong> y <strong>Pt 1</strong> usando <strong>LIST</strong>, y comprueba el cierre sobre <strong>Pt 1</strong>.
+        </p>
+      </div>
+
+    </section>
+  </main>
+
+  <script>
+    // =========================================================================
+    // 1. COORDENADAS REALES DEL TERRENO (UTM MACHALA)
+    // =========================================================================
+    const REAL_PTS = {
+      '0': { N: 9636540.000, E: 621135.000, Z: 5.150, svgX: 280, svgY: 55  },
+      '1': { N: 9636500.000, E: 621100.000, Z: 5.000, svgX: 185, svgY: 195 },
+      '2': { N: 9636528.600, E: 621065.400, Z: 4.747, svgX: 85,  svgY: 95  }
+    };
+
+    const REAL_INST_H = {
+      '1': 1.452,
+      '2': 1.563
+    };
+
+    // =========================================================================
+    // 2. AUDIO BEEP (WEB AUDIO API)
+    // =========================================================================
+    let soundEnabled = true;
+    let audioCtx = null;
+
+    function playBeep(freq = 1750, duration = 0.045) {
+      if (!soundEnabled) return;
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'square';
+        osc.frequency.value = freq;
+        gain.gain.value = 0.03;
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+      } catch (e) {}
+    }
+
+    function toggleSound() {
+      soundEnabled = !soundEnabled;
+      document.getElementById('btnSound').textContent = soundEnabled ? '🔊 Beep' : '🔇 Mudo';
+    }
+
+    // =========================================================================
+    // 3. ESTADO GLOBAL
+    // =========================================================================
+    let appMode = 'guided'; // 'guided' | 'exam'
+
+    let field = {
+      stationPos: '1',
+      prismPos: '0',
+      isLeveled: false,
+      isAimed: false,
+      realPrismH: 1.650
+    };
+
+    let ts = {};
+    let progress = {};
+
+    function initState() {
+      field = {
+        stationPos: '1',
+        prismPos: '0',
+        isLeveled: false,
+        isAimed: false,
+        realPrismH: 1.650
+      };
+
+      ts = {
+        powerOn: true,
+        screen: 'THEODOLITE',
+        menuPage: 1,
+        files: {}, // { UTMACH: [ { pt, desc, N, E, Z } ] }
+        activeFile: '',
+
+        // Estado de estación ocupada
+        occPt: '',
+        occDesc: '',
+        occInstH: '',
+        occCoords: null, // { N, E, Z }
+
+        // Estado de referencia atrás
+        bsPt: '',
+        bsDesc: '',
+        bsPrismH: '',
+        bsCoords: null, // { N, E, Z }
+
+        // Orientación interna del limbo horizontal
+        orientOffsetRad: 0,
+        lastOrientedAtRealPos: null,
+
+        // Estado de Punto Adelante / Radiación
+        fsPt: '2',
+        fsDesc: 'ESTACION',
+        fsPrismH: '1.650',
+
+        // Edición y navegación
+        cursor: 0,
+        editMode: false,
+        editBuffer: '',
+        editField: '',
+        alphaMode: false,
+        nezStep: 0, // 0=N, 1=E, 2=Z
+        tempNez: { N: '', E: '', Z: '' },
+        pendingMeas: null,
+        listContext: '', // 'FILE' | 'OCC' | 'BS'
+        flashMsg: '',
+        flashNextScreen: ''
+      };
+
+      progress = {
+        fileCreated: false,
+        st1OccSaved: false,
+        st1BsMeasured: false,
+        pt2Saved: false,
+        movedToPt2: false,
+        st2OccSaved: false,
+        st2ClosureDone: false
+      };
+    }
+
+    // =========================================================================
+    // 4. MOTOR MATEMÁTICO TOPOGRÁFICO
+    // =========================================================================
+    function calcAzimuthRad(fromPt, toPt) {
+      let az = Math.atan2(toPt.E - fromPt.E, toPt.N - fromPt.N);
+      if (az < 0) az += 2 * Math.PI;
+      return az;
+    }
+
+    function radToDMS(rad) {
+      let deg = (rad * 180 / Math.PI) % 360;
+      if (deg < 0) deg += 360;
+      const d = Math.floor(deg);
+      const mF = (deg - d) * 60;
+      const m = Math.floor(mF);
+      const s = Math.round((mF - m) * 60);
+      return `${String(d).padStart(3, '0')}°${String(m).padStart(2, '0')}'${String(s).padStart(2, '0')}"`;
+    }
+
+    function noise(maxMm = 0.0015) {
+      return (Math.random() * 2 - 1) * maxMm;
+    }
+
+    function measurePhysical(userPrismHVal) {
+      const S_real = REAL_PTS[field.stationPos];
+      const P_real = REAL_PTS[field.prismPos];
+      const realHi = REAL_INST_H[field.stationPos];
+      const realHp = field.realPrismH;
+
+      const dN_r = P_real.N - S_real.N;
+      const dE_r = P_real.E - S_real.E;
+      const dH_r = Math.hypot(dN_r, dE_r);
+      const dZ_r = (P_real.Z + realHp) - (S_real.Z + realHi);
+      const az_r = calcAzimuthRad(S_real, P_real);
+
+      // Si el equipo no está nivelado, introduce error realista significativo
+      const levelErrDist = field.isLeveled ? 0 : 0.045;
+      const levelErrZ = field.isLeveled ? 0 : 0.038;
+      const aimErrAz = field.isAimed ? 0 : 0.025; // ~1.4° si no visó bien
+
+      const dH_obs = dH_r + noise(0.0015) + levelErrDist;
+      const dZ_obs = dZ_r + noise(0.0015) + levelErrZ;
+      const az_obs = az_r + noise(0.00001) + aimErrAz;
+
+      const S_user = ts.occCoords || { N: 0, E: 0, Z: 0 };
+      const userHi = parseFloat(ts.occInstH) || 0;
+      const az_calc = az_obs + ts.orientOffsetRad;
+
+      const N = Number((S_user.N + dH_obs * Math.cos(az_calc)).toFixed(3));
+      const E = Number((S_user.E + dH_obs * Math.sin(az_calc)).toFixed(3));
+      const Z = Number((S_user.Z + userHi + dZ_obs - userPrismHVal).toFixed(3));
+
+      return { N, E, Z, az_obs };
+    }
+
+    // =========================================================================
+    // 5. CONTROLES FÍSICOS DE CAMPO
+    // =========================================================================
+    function levelStation() {
+      playBeep(2100, 0.04);
+      field.isLeveled = true;
+      showToast(`Equipo centrado y nivelado en Punto ${field.stationPos}.`, 'emerald');
+      updateFieldUI();
+      updateGuideUI();
+    }
+
+    function movePrism(pt) {
+      if (pt === field.stationPos) {
+        showToast(`La estación está en Pt ${pt}; el prisma debe ir en otro punto.`, 'red');
+        return;
+      }
+      field.prismPos = pt;
+      field.isAimed = false;
+      showToast(`Prisma movido al Punto ${pt}.`, 'sky');
+      updateFieldUI();
+      updateGuideUI();
+    }
+
+    function aimAtPrism() {
+      field.isAimed = true;
+      playBeep(2200, 0.04);
+      showToast(`Telescopio colimado al centro del prisma en Punto ${field.prismPos}.`, 'emerald');
+      updateFieldUI();
+      updateGuideUI();
+    }
+
+    function adjustRealPrismH(delta) {
+      field.realPrismH = Math.max(1.2, Math.min(2.2, Number((field.realPrismH + delta).toFixed(3))));
+      updateFieldUI();
+    }
+
+    function transferStation() {
+      if (field.stationPos === '2') {
+        showToast('La estación ya se encuentra en el Punto 2.', 'amber');
+        return;
+      }
+      field.stationPos = '2';
+      field.prismPos = '1';
+      field.isLeveled = false;
+      field.isAimed = false;
+      // Al mover físicamente el trípode se pierde la orientación anterior del limbo
+      ts.orientOffsetRad += 0.62;
+      progress.movedToPt2 = true;
+
+      showToast('Estación trasladada a Pt 2 y prisma en Pt 1. ¡Nivela el equipo y mide AL. INS (1.563 m)!', 'amber');
+      updateFieldUI();
+      updateGuideUI();
+    }
+
+    function updateFieldUI() {
+      const st = REAL_PTS[field.stationPos];
+      const pr = REAL_PTS[field.prismPos];
+
+      document.getElementById('svgStationIcon').setAttribute('transform', `translate(${st.svgX}, ${st.svgY})`);
+      document.getElementById('svgPrismIcon').setAttribute('transform', `translate(${pr.svgX}, ${pr.svgY})`);
+
+      const line = document.getElementById('svgSightLine');
+      if (field.isAimed) {
+        line.setAttribute('x1', st.svgX); line.setAttribute('y1', st.svgY);
+        line.setAttribute('x2', pr.svgX); line.setAttribute('y2', pr.svgY);
+        line.classList.remove('hidden');
+      } else {
+        line.classList.add('hidden');
+      }
+
+      const bDot = document.getElementById('bubbleDot');
+      const bLbl = document.getElementById('bubbleLabel');
+      if (field.isLeveled) {
+        bDot.style.transform = 'translate(0px, 0px)';
+        bDot.className = 'w-2 h-2 rounded-full bg-emerald-400 absolute transition-all duration-300';
+        bLbl.textContent = 'NIVELADA';
+        bLbl.className = 'text-[9px] font-bold text-emerald-400 mt-1';
+      } else {
+        bDot.style.transform = 'translate(5px, -4px)';
+        bDot.className = 'w-2 h-2 rounded-full bg-red-500 absolute transition-all duration-300';
+        bLbl.textContent = 'DESNIV.';
+        bLbl.className = 'text-[9px] font-bold text-red-400 mt-1';
+      }
+
+      const rDot = document.getElementById('reticlePrism');
+      const rLbl = document.getElementById('reticleLabel');
+      if (field.isAimed) {
+        rDot.style.transform = 'translate(0px, 0px)';
+        rLbl.textContent = 'VISADO';
+        rLbl.className = 'text-[9px] font-bold text-emerald-400 mt-1';
+      } else {
+        rDot.style.transform = 'translate(9px, 7px)';
+        rLbl.textContent = 'SIN VISAR';
+        rLbl.className = 'text-[9px] font-bold text-slate-400 mt-1';
+      }
+
+      document.getElementById('lblFieldSummary').textContent = `Est: Pt ${field.stationPos} | Pr: Pt ${field.prismPos}`;
+      document.getElementById('lblRealInstH').textContent = `${REAL_INST_H[field.stationPos].toFixed(3)} m`;
+      document.getElementById('lblRealPrismH').textContent = `${field.realPrismH.toFixed(3)} m`;
+
+      ['0', '1', '2'].forEach(p => {
+        const btn = document.getElementById('btnPr' + p);
+        if (field.prismPos === p) {
+          btn.className = 'py-1.5 rounded-lg text-xs font-semibold border transition bg-rose-500/20 border-rose-500 text-rose-300';
+        } else {
+          btn.className = 'py-1.5 rounded-lg text-xs font-semibold border transition bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700';
+        }
+      });
+    }
+
+    // =========================================================================
+    // 6. PANTALLA LCD DE 4 LÍNEAS (GOWIN TKS-202 / TOPCON GTS-230)
+    // =========================================================================
+    function setLCD(l1, l2, l3, sk1 = '', sk2 = '', sk3 = '', sk4 = '') {
+      document.getElementById('lcdLine1').innerHTML = l1;
+      document.getElementById('lcdLine2').innerHTML = l2;
+      document.getElementById('lcdLine3').innerHTML = l3;
+      document.getElementById('sk1').textContent = sk1;
+      document.getElementById('sk2').textContent = sk2;
+      document.getElementById('sk3').textContent = sk3;
+      document.getElementById('sk4').textContent = sk4;
+    }
+
+    function flashScreen(msg, nextScreen, delay = 650) {
+      ts.flashMsg = msg;
+      ts.flashNextScreen = nextScreen;
+      ts.screen = 'FLASH';
+      renderLCD();
+      setTimeout(() => {
+        if (ts.screen === 'FLASH') {
+          ts.screen = nextScreen;
+          renderLCD();
+          updateGuideUI();
+        }
+      }, delay);
+    }
+
+    function renderLCD() {
+      const container = document.getElementById('lcdContainer');
+      if (!ts.powerOn) {
+        container.classList.remove('lcd-retro');
+        container.classList.add('lcd-off');
+        setLCD('', '', '', '', '', '', '');
+        return;
+      }
+      container.classList.remove('lcd-off');
+      container.classList.add('lcd-retro');
+
+      if (ts.screen === 'FLASH') {
+        setLCD('', `<span class="w-full text-center font-bold">${ts.flashMsg}</span>`, '', '', '', '', '');
+        return;
+      }
+
+      switch (ts.screen) {
+        case 'THEODOLITE': {
+          const az = calcAzimuthRad(REAL_PTS[field.stationPos], REAL_PTS[field.prismPos]);
+          setLCD(
+            `<span>V  :  90°00'15"</span>`,
+            `<span>HD : ${radToDMS(az)}</span>`,
+            `<span class="text-[10px] opacity-75">Est:Pt${field.stationPos} ${field.isLeveled ? '◎' : '⚠DESNIV'}</span>`,
+            '0', 'RET', 'INGR', 'P1↓'
+          );
+          break;
+        }
+
+        case 'POWER_CONFIRM':
+          setLCD(
+            `<span>V  :  90°00'15"</span>`,
+            `<span class="font-bold">APAGAR?</span>`,
+            '',
+            '', '', '[SI]', '[NO]'
+          );
+          break;
+
+        case 'MENU':
+          if (ts.menuPage === 1) {
+            setLCD(
+              `<span>MENÚ</span><span>1/3</span>`,
+              `<span>F1: COLECT. DATOS</span>`,
+              `<span>F2: REPLANTEO</span>`,
+              'F1', 'F2', 'F3:MEM', 'P↓'
+            );
+          } else if (ts.menuPage === 2) {
+            setLCD(
+              `<span>MENÚ</span><span>2/3</span>`,
+              `<span>F1: PROGRAMAS</span>`,
+              `<span>F2: FACTOR CORREC</span>`,
+              'F1', 'F2', 'F3:LAS', 'P↓'
+            );
+          } else {
+            setLCD(
+              `<span>MENÚ</span><span>3/3</span>`,
+              `<span>F1: ILUMINACIÓN</span>`,
+              `<span>F2: PARAMETROS 1</span>`,
+              'F1', 'F2', 'F3:CNT', 'P↓'
+            );
+          }
+          break;
+
+        case 'FILE_SELECT':
+          if (ts.editMode) {
+            setLCD(
+              `<span>SELEC. ARCHIVO</span>`,
+              `<span>FN: ${ts.editBuffer}<span class="animate-pulse">_</span></span>`,
+              '',
+              ts.alphaMode ? '[NUM]' : '[ALF]', '[ESP]', '[LIM]', '[ENT]'
+            );
+          } else {
+            setLCD(
+              `<span>SELEC. ARCHIVO</span>`,
+              `<span>FN: ${ts.activeFile || '------'}</span>`,
+              '',
+              'INGRE', 'LIST', '----', 'INTRO'
+            );
+          }
+          break;
+
+        case 'COLECT_MENU':
+          setLCD(
+            `<span>COLECT. DATOS</span><span>1/2</span>`,
+            `<span>F1: INGR. DATOS. PTO</span>`,
+            `<span>F2: REFER. ATRAS</span>`,
+            'F1:PTO', 'F2:RA', 'F3:ADEL', 'P↓'
+          );
+          break;
+
+        case 'OCC_MAIN': {
+          const ptr = (idx) => (!ts.editMode && ts.cursor === idx ? '→' : ' ');
+          const vPt = (ts.editMode && ts.cursor === 0) ? ts.editBuffer + '_' : (ts.occPt || '');
+          const vId = (ts.editMode && ts.cursor === 1) ? ts.editBuffer + '_' : (ts.occDesc || '');
+          const vHi = (ts.editMode && ts.cursor === 2) ? ts.editBuffer + '_' : (ts.occInstH || 'X.XXX');
+          if (ts.editMode) {
+            setLCD(
+              `<span>PT#${ptr(0)}=${vPt}</span>`,
+              `<span>IDENT${ptr(1)}=${vId}</span>`,
+              `<span>AL.INS${ptr(2)}=${vHi} m</span>`,
+              ts.cursor === 2 ? '----' : (ts.alphaMode ? '[NUM]' : '[ALF]'),
+              ts.cursor === 2 ? '----' : '[ESP]',
+              '[LIM]',
+              '[ENT]'
+            );
+          } else {
+            setLCD(
+              `<span>PT#${ptr(0)}:${vPt}</span>`,
+              `<span>IDENT${ptr(1)}:${vId}</span>`,
+              `<span>AL.INS${ptr(2)}:${vHi} m</span>`,
+              'INGRE', 'BUSC', 'REG', 'NEZPE'
+            );
+          }
+          break;
+        }
+
+        case 'OCC_NEZPE_MENU':
+          setLCD(
+            `<span>PUNTO OCUPADO</span>`,
+            `<span>N PT: ${ts.occPt || '1'}</span>`,
+            '',
+            'INGRE', 'LIST', 'NEZ', 'INTRO'
+          );
+          break;
+
+        case 'OCC_NEZ_INPUT':
+        case 'BS_NEZ_INPUT': {
+          const isEdit = ts.editMode;
+          const nVal = (isEdit && ts.nezStep === 0) ? ts.editBuffer + '_' : (ts.tempNez.N || '');
+          const eVal = (isEdit && ts.nezStep === 1) ? ts.editBuffer + '_' : (ts.tempNez.E || '');
+          const zVal = (isEdit && ts.nezStep === 2) ? ts.editBuffer + '_' : (ts.tempNez.Z || '');
+          setLCD(
+            `<span>N${ts.nezStep === 0 ? '=' : ':'} ${nVal}</span><span>m</span>`,
+            `<span>E${ts.nezStep === 1 ? '=' : ':'} ${eVal}</span><span>m</span>`,
+            `<span>Z${ts.nezStep === 2 ? '=' : ':'} ${zVal}</span><span>m</span>`,
+            isEdit ? '----' : 'INGRE',
+            '----',
+            isEdit ? '[LIM]' : (ts.screen === 'BS_NEZ_INPUT' ? 'AZ' : '----'),
+            isEdit ? '[ENT]' : 'INTRO'
+          );
+          break;
+        }
+
+        case 'OCC_NEZ_REG_CONFIRM':
+        case 'BS_NEZ_REG_CONFIRM':
+          setLCD(
+            `<span>N: ${Number(ts.tempNez.N).toFixed(3)} m</span>`,
+            `<span>E: ${Number(ts.tempNez.E).toFixed(3)} m</span>`,
+            `<span>Z:${Number(ts.tempNez.Z).toFixed(3)} >REGIST?</span>`,
+            '', '', '[SI]', '[NO]'
+          );
+          break;
+
+        case 'OCC_REG_CONFIRM':
+          setLCD(
+            `<span>PT# : ${ts.occPt}</span>`,
+            `<span>AL. INS: ${ts.occInstH} m</span>`,
+            `<span>>REGIST ?</span>`,
+            '', '', '[SI]', '[NO]'
+          );
+          break;
+
+        case 'OCC_OVERWRITE_CONFIRM':
+          setLCD(
+            `<span>NEZ AUTO. CALCULADO</span>`,
+            `<span>PT#: ${ts.occPt}</span>`,
+            `<span>>SOBRE ESCRIBE?</span>`,
+            '', '', '[SI]', '[NO]'
+          );
+          break;
+
+        case 'PT_LIST': {
+          const pts = ts.files[ts.activeFile] || [];
+          const p0 = pts[ts.cursor] || null;
+          const p1 = pts[ts.cursor + 1] || null;
+          setLCD(
+            `<span>[${ts.activeFile}]</span><span>${pts.length} pts</span>`,
+            p0 ? `<span class="lcd-inv px-1 w-full">→ ${p0.pt} (${p0.desc})</span>` : `<span>(Sin puntos)</span>`,
+            p1 ? `<span class="px-1">  ${p1.pt} (${p1.desc})</span>` : '',
+            'VISTA', 'BUSC', '----', 'INTRO'
+          );
+          break;
+        }
+
+        case 'LIST_ACCEPT_COORDS': {
+          const pts = ts.files[ts.activeFile] || [];
+          const p = pts[ts.cursor];
+          setLCD(
+            `<span>N: ${p.N.toFixed(3)} m</span>`,
+            `<span>E: ${p.E.toFixed(3)} m</span>`,
+            `<span>Z:${p.Z.toFixed(3)} >ACEPTA?</span>`,
+            '', '', '[SI]', '[NO]'
+          );
+          break;
+        }
+
+        case 'BS_MAIN': {
+          const ptr = (idx) => (!ts.editMode && ts.cursor === idx ? '→' : ' ');
+          const vPt = (ts.editMode && ts.cursor === 0) ? ts.editBuffer + '_' : (ts.bsPt || '');
+          const vDe = (ts.editMode && ts.cursor === 1) ? ts.editBuffer + '_' : (ts.bsDesc || '');
+          const vHp = (ts.editMode && ts.cursor === 2) ? ts.editBuffer + '_' : (ts.bsPrismH || 'X.XXX');
+          if (ts.editMode) {
+            setLCD(
+              `<span>REF.AT${ptr(0)}=${vPt}</span>`,
+              `<span>DESCR.${ptr(1)}=${vDe}</span>`,
+              `<span>ALT.PR${ptr(2)}=${vHp} m</span>`,
+              ts.cursor === 2 ? '----' : (ts.alphaMode ? '[NUM]' : '[ALF]'),
+              ts.cursor === 2 ? '----' : '[ESP]',
+              '[LIM]',
+              '[ENT]'
+            );
+          } else {
+            setLCD(
+              `<span>REF.AT${ptr(0)}:${vPt}</span>`,
+              `<span>DESCR.${ptr(1)}:${vDe}</span>`,
+              `<span>ALT.PR${ptr(2)}:${vHp} m</span>`,
+              'INGR', 'CERO', 'MIDE', 'ATR'
+            );
+          }
+          break;
+        }
+
+        case 'BS_ATR_MENU':
+          setLCD(
+            `<span>REFER. ATRAS</span>`,
+            `<span>N PT: ${ts.bsPt || '0'}</span>`,
+            '',
+            'INGR', 'LIST', 'NE/AZ', 'INT'
+          );
+          break;
+
+        case 'BS_MIDE_MODE':
+          setLCD(
+            `<span>REF.AT: ${ts.bsPt}</span>`,
+            `<span>DESCR.: ${ts.bsDesc}</span>`,
+            `<span>ALT.PR: ${ts.bsPrismH} m</span>`,
+            'VH', 'DI', '*NEZ', '----'
+          );
+          break;
+
+        case 'BS_MEAS_ACCEPT':
+          setLCD(
+            `<span>N: ${ts.pendingMeas.N.toFixed(3)} m</span>`,
+            `<span>E: ${ts.pendingMeas.E.toFixed(3)} m</span>`,
+            `<span>Z:${ts.pendingMeas.Z.toFixed(3)} >ACEPTA?</span>`,
+            '', '', '[SI]', '[NO]'
+          );
+          break;
+
+        case 'BS_OVERWRITE_CONFIRM':
+          setLCD(
+            `<span>NEZ AUTO CALCULO</span>`,
+            `<span>PT#: ${ts.bsPt}</span>`,
+            `<span>>SOBRE ESCRIBE?</span>`,
+            '', '', '[SI]', '[NO]'
+          );
+          break;
+
+        case 'FS_MAIN': {
+          const ptr = (idx) => (!ts.editMode && ts.cursor === idx ? '→' : ' ');
+          const vPt = (ts.editMode && ts.cursor === 0) ? ts.editBuffer + '_' : ts.fsPt;
+          const vDe = (ts.editMode && ts.cursor === 1) ? ts.editBuffer + '_' : ts.fsDesc;
+          const vHp = (ts.editMode && ts.cursor === 2) ? ts.editBuffer + '_' : ts.fsPrismH;
+          if (ts.editMode) {
+            setLCD(
+              `<span>PT N ${ptr(0)}=${vPt}</span>`,
+              `<span>DESC.${ptr(1)}=${vDe}</span>`,
+              `<span>ALT.PR${ptr(2)}=${vHp} m</span>`,
+              ts.cursor === 2 ? '----' : (ts.alphaMode ? '[NUM]' : '[ALF]'),
+              ts.cursor === 2 ? '----' : '[ESP]',
+              '[LIM]',
+              '[ENT]'
+            );
+          } else {
+            setLCD(
+              `<span>PT N ${ptr(0)}:${vPt}</span>`,
+              `<span>DESC.${ptr(1)}:${vDe}</span>`,
+              `<span>ALT.PR${ptr(2)}:${vHp} m</span>`,
+              'INGRE', 'BUSC', 'MED', 'TODO'
+            );
+          }
+          break;
+        }
+
+        case 'FS_MIDE_MODE':
+          setLCD(
+            `<span>PT N : ${ts.fsPt}</span>`,
+            `<span>DESC.: ${ts.fsDesc}</span>`,
+            `<span>ALT.PR: ${ts.fsPrismH} m</span>`,
+            'VH', 'DI', '*NEZ', 'P1'
+          );
+          break;
+
+        case 'FS_MEAS_ACCEPT':
+          setLCD(
+            `<span>N: ${ts.pendingMeas.N.toFixed(3)} m</span>`,
+            `<span>E: ${ts.pendingMeas.E.toFixed(3)} m</span>`,
+            `<span>Z:${ts.pendingMeas.Z.toFixed(3)} >ACEPTA?</span>`,
+            '', '', '[SI]', '[NO]'
+          );
+          break;
+      }
+    }
+
+    // =========================================================================
+    // 7. MANEJO DE BOTONES FÍSICOS (F1-F4, MENU, ESC, ENT, POWER, FLECHAS)
+    // =========================================================================
+    function pressPower() {
+      playBeep(1200, 0.08);
+      if (!ts.powerOn) {
+        ts.powerOn = true;
+        ts.screen = 'THEODOLITE';
+        showToast('Estación Total encendida.', 'emerald');
+      } else {
+        ts.screen = 'POWER_CONFIRM';
+      }
+      renderLCD();
+      updateGuideUI();
+    }
+
+    function pressMenu() {
+      if (!ts.powerOn) return;
+      playBeep();
+      ts.editMode = false;
+      ts.menuPage = 1;
+      ts.screen = 'MENU';
+      renderLCD();
+      updateGuideUI();
+    }
+
+    function pressEsc() {
+      if (!ts.powerOn) return;
+      playBeep(1400, 0.04);
+      if (ts.editMode) {
+        ts.editMode = false;
+        renderLCD();
+        return;
+      }
+      switch (ts.screen) {
+        case 'THEODOLITE': break;
+        case 'POWER_CONFIRM':
+        case 'MENU': ts.screen = 'THEODOLITE'; break;
+        case 'FILE_SELECT': ts.screen = 'MENU'; break;
+        case 'COLECT_MENU': ts.screen = 'MENU'; break;
+        case 'OCC_MAIN':
+        case 'BS_MAIN':
+        case 'FS_MAIN': ts.screen = 'COLECT_MENU'; break;
+        case 'OCC_NEZPE_MENU': ts.screen = 'OCC_MAIN'; break;
+        case 'BS_ATR_MENU': ts.screen = 'BS_MAIN'; break;
+        case 'PT_LIST':
+          ts.screen = ts.listContext === 'OCC' ? 'OCC_NEZPE_MENU' : 'BS_ATR_MENU';
+          break;
+        default: ts.screen = 'COLECT_MENU'; break;
+      }
+      renderLCD();
+      updateGuideUI();
+    }
+
+    function pressEnt() {
+      if (!ts.powerOn) return;
+      pressF(4);
+    }
+
+    function pressArrow(dir) {
+      if (!ts.powerOn) return;
+      playBeep(1600, 0.03);
+      if (ts.editMode) return;
+
+      if (ts.screen === 'OCC_MAIN' || ts.screen === 'BS_MAIN' || ts.screen === 'FS_MAIN') {
+        if (dir === 'up') ts.cursor = (ts.cursor + 2) % 3;
+        if (dir === 'down') ts.cursor = (ts.cursor + 1) % 3;
+      } else if (ts.screen === 'PT_LIST') {
+        const len = (ts.files[ts.activeFile] || []).length;
+        if (len > 0) {
+          if (dir === 'up') ts.cursor = (ts.cursor + len - 1) % len;
+          if (dir === 'down') ts.cursor = (ts.cursor + 1) % len;
+        }
+      }
+      renderLCD();
+      updateGuideUI();
+    }
+
+    function pressKeyChar(ch) {
+      if (!ts.powerOn || !ts.editMode) return;
+      playBeep(1900, 0.025);
+      ts.editBuffer += ch;
+      renderLCD();
+    }
+
+    function pressF(num) {
+      if (!ts.powerOn || ts.screen === 'FLASH') return;
+      playBeep();
+
+      switch (ts.screen) {
+        case 'POWER_CONFIRM':
+          if (num === 3) {
+            ts.powerOn = false;
+            showToast('Estación Total apagada. Pulsa POWER para encender.', 'slate');
+          } else if (num === 4) {
+            ts.screen = 'THEODOLITE';
+          }
+          break;
+
+        case 'MENU':
+          if (num === 4) {
+            ts.menuPage = (ts.menuPage % 3) + 1;
+          } else if (ts.menuPage === 1 && num === 1) {
+            ts.screen = 'FILE_SELECT';
+            ts.editMode = false;
+          }
+          break;
+
+        case 'FILE_SELECT':
+          if (ts.editMode) {
+            if (num === 1) ts.alphaMode = !ts.alphaMode;
+            else if (num === 2) ts.editBuffer += ' ';
+            else if (num === 3) ts.editBuffer = '';
+            else if (num === 4) {
+              const name = ts.editBuffer.trim().toUpperCase() || 'UTMACH';
+              if (!ts.files[name]) ts.files[name] = [];
+              ts.activeFile = name;
+              ts.editMode = false;
+              progress.fileCreated = true;
+              updateMemoryUI();
+              flashScreen('INSTALADO', 'COLECT_MENU');
+              return;
+            }
+          } else {
+            if (num === 1) {
+              ts.editMode = true;
+              ts.alphaMode = true;
+              ts.editBuffer = ts.activeFile || 'UTMACH';
+            } else if (num === 4) {
+              if (!ts.activeFile) {
+                showToast('Primero crea un archivo con F1 (INGRE).', 'amber');
+                return;
+              }
+              flashScreen('INSTALADO', 'COLECT_MENU');
+              return;
+            }
+          }
+          break;
+
+        case 'COLECT_MENU':
+          if (num === 1) {
+            ts.cursor = 0;
+            ts.editMode = false;
+            ts.screen = 'OCC_MAIN';
+          } else if (num === 2) {
+            ts.cursor = 0;
+            ts.editMode = false;
+            ts.screen = 'BS_MAIN';
+          } else if (num === 3) {
+            ts.cursor = 0;
+            ts.editMode = false;
+            if (field.stationPos === '2') {
+              ts.fsPt = '201';
+              ts.fsDesc = 'DETALLE';
+            } else {
+              ts.fsPt = '2';
+              ts.fsDesc = 'ESTACION';
+            }
+            ts.fsPrismH = field.realPrismH.toFixed(3);
+            ts.screen = 'FS_MAIN';
+          }
+          break;
+
+        // ---------------- F1: INGR. DATOS. PTO ----------------
+        case 'OCC_MAIN':
+          if (ts.editMode) {
+            if (num === 1 && ts.cursor !== 2) ts.alphaMode = !ts.alphaMode;
+            else if (num === 2 && ts.cursor !== 2) ts.editBuffer += ' ';
+            else if (num === 3) ts.editBuffer = '';
+            else if (num === 4) {
+              if (ts.cursor === 0) ts.occPt = ts.editBuffer.trim();
+              else if (ts.cursor === 1) ts.occDesc = ts.editBuffer.trim().toUpperCase();
+              else if (ts.cursor === 2) ts.occInstH = ts.editBuffer.trim();
+              ts.editMode = false;
+              if (ts.cursor < 2) ts.cursor++;
+            }
+          } else {
+            if (num === 1) {
+              ts.editMode = true;
+              ts.alphaMode = (ts.cursor === 1);
+              ts.editBuffer = ts.cursor === 0 ? ts.occPt : (ts.cursor === 1 ? ts.occDesc : ts.occInstH);
+            } else if (num === 3) {
+              if (!ts.occPt || !ts.occInstH) {
+                showToast('Ingresa PT# y AL. INS antes de registrar.', 'amber');
+                return;
+              }
+              ts.screen = 'OCC_REG_CONFIRM';
+            } else if (num === 4) {
+              ts.screen = 'OCC_NEZPE_MENU';
+            }
+          }
+          break;
+
+        case 'OCC_NEZPE_MENU':
+          if (num === 2) {
+            ts.listContext = 'OCC';
+            ts.cursor = 0;
+            ts.screen = 'PT_LIST';
+          } else if (num === 3) {
+            ts.nezStep = 0;
+            ts.editMode = false;
+            ts.tempNez = { N: '', E: '', Z: '' };
+            ts.screen = 'OCC_NEZ_INPUT';
+          }
+          break;
+
+        case 'OCC_NEZ_INPUT':
+        case 'BS_NEZ_INPUT': {
+          const isOcc = ts.screen === 'OCC_NEZ_INPUT';
+          if (ts.editMode) {
+            if (num === 3) ts.editBuffer = '';
+            else if (num === 4) {
+              const keys = ['N', 'E', 'Z'];
+              ts.tempNez[keys[ts.nezStep]] = ts.editBuffer.trim();
+              if (ts.nezStep < 2) {
+                ts.nezStep++;
+                ts.editBuffer = ts.tempNez[keys[ts.nezStep]];
+              } else {
+                ts.editMode = false;
+                if (isNaN(parseFloat(ts.tempNez.N)) || isNaN(parseFloat(ts.tempNez.E)) || isNaN(parseFloat(ts.tempNez.Z))) {
+                  showToast('Digita coordenadas N, E, Z válidas.', 'amber');
+                  ts.nezStep = 0;
+                  return;
+                }
+                ts.screen = isOcc ? 'OCC_NEZ_REG_CONFIRM' : 'BS_NEZ_REG_CONFIRM';
+              }
+            }
+          } else {
+            if (num === 1) {
+              ts.editMode = true;
+              ts.nezStep = 0;
+              ts.editBuffer = ts.tempNez.N;
+            }
+          }
+          break;
+        }
+
+        case 'OCC_NEZ_REG_CONFIRM':
+          if (num === 3) {
+            const ptObj = {
+              pt: ts.occPt || '1',
+              desc: ts.occDesc || 'ESTACION',
+              N: parseFloat(ts.tempNez.N),
+              E: parseFloat(ts.tempNez.E),
+              Z: parseFloat(ts.tempNez.Z)
+            };
+            savePointToMem(ptObj);
+            ts.occCoords = { N: ptObj.N, E: ptObj.E, Z: ptObj.Z };
+            flashScreen('REGISTRADO', 'OCC_MAIN');
+            return;
+          } else if (num === 4) {
+            ts.screen = 'OCC_NEZ_INPUT';
+          }
+          break;
+
+        case 'OCC_REG_CONFIRM':
+          if (num === 3) {
+            if (field.stationPos === '1') {
+              ts.screen = 'OCC_OVERWRITE_CONFIRM';
+            } else {
+              progress.st2OccSaved = true;
+              flashScreen('REGISTRADO', 'COLECT_MENU');
+              return;
+            }
+          } else if (num === 4) {
+            ts.screen = 'OCC_MAIN';
+          }
+          break;
+
+        case 'OCC_OVERWRITE_CONFIRM':
+          if (num === 3) {
+            progress.st1OccSaved = true;
+            flashScreen('REGISTRADO', 'COLECT_MENU');
+            return;
+          } else if (num === 4) {
+            ts.screen = 'OCC_MAIN';
+          }
+          break;
+
+        // ---------------- LISTA DE PUNTOS ----------------
+        case 'PT_LIST': {
+          const pts = ts.files[ts.activeFile] || [];
+          if (pts.length === 0) return;
+          if (num === 4) {
+            ts.screen = 'LIST_ACCEPT_COORDS';
+          }
+          break;
+        }
+
+        case 'LIST_ACCEPT_COORDS': {
+          const pts = ts.files[ts.activeFile] || [];
+          const p = pts[ts.cursor];
+          if (num === 3) {
+            if (ts.listContext === 'OCC') {
+              ts.occPt = p.pt;
+              ts.occDesc = p.desc;
+              ts.occCoords = { N: p.N, E: p.E, Z: p.Z };
+              ts.cursor = 2; // Directo a AL. INS
+              ts.screen = 'OCC_MAIN';
+            } else {
+              ts.bsPt = p.pt;
+              ts.bsDesc = p.desc;
+              ts.bsCoords = { N: p.N, E: p.E, Z: p.Z };
+              ts.cursor = 2; // Directo a ALT. PR
+              ts.screen = 'BS_MAIN';
+            }
+          } else if (num === 4) {
+            ts.screen = 'PT_LIST';
+          }
+          break;
+        }
+
+        // ---------------- F2: REFER. ATRAS ----------------
+        case 'BS_MAIN':
+          if (ts.editMode) {
+            if (num === 1 && ts.cursor !== 2) ts.alphaMode = !ts.alphaMode;
+            else if (num === 2 && ts.cursor !== 2) ts.editBuffer += ' ';
+            else if (num === 3) ts.editBuffer = '';
+            else if (num === 4) {
+              if (ts.cursor === 0) ts.bsPt = ts.editBuffer.trim();
+              else if (ts.cursor === 1) ts.bsDesc = ts.editBuffer.trim().toUpperCase();
+              else if (ts.cursor === 2) ts.bsPrismH = ts.editBuffer.trim();
+              ts.editMode = false;
+              if (ts.cursor < 2) ts.cursor++;
+            }
+          } else {
+            if (num === 1) {
+              ts.editMode = true;
+              ts.alphaMode = (ts.cursor === 1);
+              ts.editBuffer = ts.cursor === 0 ? ts.bsPt : (ts.cursor === 1 ? ts.bsDesc : ts.bsPrismH);
+            } else if (num === 3) {
+              if (!ts.bsCoords) {
+                showToast('Primero ingresa o selecciona de LIST las coordenadas con F4 (ATR).', 'amber');
+                return;
+              }
+              ts.screen = 'BS_MIDE_MODE';
+            } else if (num === 4) {
+              ts.screen = 'BS_ATR_MENU';
+            }
+          }
+          break;
+
+        case 'BS_ATR_MENU':
+          if (num === 2) {
+            ts.listContext = 'BS';
+            ts.cursor = 0;
+            ts.screen = 'PT_LIST';
+          } else if (num === 3) {
+            ts.nezStep = 0;
+            ts.editMode = false;
+            ts.tempNez = { N: '', E: '', Z: '' };
+            ts.screen = 'BS_NEZ_INPUT';
+          }
+          break;
+
+        case 'BS_NEZ_REG_CONFIRM':
+          if (num === 3) {
+            const ptObj = {
+              pt: ts.bsPt || '0',
+              desc: ts.bsDesc || 'ESTACION',
+              N: parseFloat(ts.tempNez.N),
+              E: parseFloat(ts.tempNez.E),
+              Z: parseFloat(ts.tempNez.Z)
+            };
+            savePointToMem(ptObj);
+            ts.bsCoords = { N: ptObj.N, E: ptObj.E, Z: ptObj.Z };
+            flashScreen('REGISTRADO', 'BS_MAIN');
+            return;
+          } else if (num === 4) {
+            ts.screen = 'BS_NEZ_INPUT';
+          }
+          break;
+
+        case 'BS_MIDE_MODE':
+          if (num === 3) {
+            // Orientar el limbo horizontal hacia el punto atrás y medir *NEZ
+            const azReal = calcAzimuthRad(REAL_PTS[field.stationPos], REAL_PTS[field.prismPos]);
+            const azUser = calcAzimuthRad(ts.occCoords, ts.bsCoords);
+            ts.orientOffsetRad = azUser - azReal;
+            ts.lastOrientedAtRealPos = field.stationPos;
+
+            const userHp = parseFloat(ts.bsPrismH) || 0;
+            ts.pendingMeas = measurePhysical(userHp);
+
+            if (field.stationPos === '2' && field.prismPos === '1') {
+              progress.st2ClosureDone = true;
+              evaluateClosure(ts.pendingMeas, userHp);
+            }
+
+            flashScreen('>MIDIENDO.....', 'BS_MEAS_ACCEPT', 550);
+            return;
+          }
+          break;
+
+        case 'BS_MEAS_ACCEPT':
+          if (num === 3) {
+            if (field.stationPos === '1') {
+              ts.screen = 'BS_OVERWRITE_CONFIRM';
+            } else {
+              flashScreen('REGISTRADO', 'COLECT_MENU');
+              return;
+            }
+          } else if (num === 4) {
+            ts.screen = 'BS_MAIN';
+          }
+          break;
+
+        case 'BS_OVERWRITE_CONFIRM':
+          if (num === 3) {
+            progress.st1BsMeasured = true;
+            flashScreen('REGISTRADO', 'COLECT_MENU');
+            return;
+          } else if (num === 4) {
+            ts.screen = 'BS_MAIN';
+          }
+          break;
+
+        // ---------------- F3: PUNTO ADEL / RAD ----------------
+        case 'FS_MAIN':
+          if (ts.editMode) {
+            if (num === 1 && ts.cursor !== 2) ts.alphaMode = !ts.alphaMode;
+            else if (num === 2 && ts.cursor !== 2) ts.editBuffer += ' ';
+            else if (num === 3) ts.editBuffer = '';
+            else if (num === 4) {
+              if (ts.cursor === 0) ts.fsPt = ts.editBuffer.trim();
+              else if (ts.cursor === 1) ts.fsDesc = ts.editBuffer.trim().toUpperCase();
+              else if (ts.cursor === 2) ts.fsPrismH = ts.editBuffer.trim();
+              ts.editMode = false;
+              if (ts.cursor < 2) ts.cursor++;
+            }
+          } else {
+            if (num === 1) {
+              ts.editMode = true;
+              ts.alphaMode = (ts.cursor === 1);
+              ts.editBuffer = ts.cursor === 0 ? ts.fsPt : (ts.cursor === 1 ? ts.fsDesc : ts.fsPrismH);
+            } else if (num === 3) {
+              ts.screen = 'FS_MIDE_MODE';
+            } else if (num === 4) {
+              triggerForwardMeasure();
+              return;
+            }
+          }
+          break;
+
+        case 'FS_MIDE_MODE':
+          if (num === 3) {
+            triggerForwardMeasure();
+            return;
+          }
+          break;
+
+        case 'FS_MEAS_ACCEPT':
+          if (num === 3) {
+            savePointToMem({
+              pt: ts.fsPt || '2',
+              desc: ts.fsDesc || 'ESTACION',
+              N: ts.pendingMeas.N,
+              E: ts.pendingMeas.E,
+              Z: ts.pendingMeas.Z
+            });
+            if (field.stationPos === '1' && field.prismPos === '2') {
+              progress.pt2Saved = true;
+            }
+            // Incrementar número sugerido
+            const n = parseInt(ts.fsPt, 10);
+            if (!isNaN(n)) ts.fsPt = String(n + 1);
+            flashScreen('REGISTRADO', 'FS_MAIN');
+            return;
+          } else if (num === 4) {
+            ts.screen = 'FS_MAIN';
+          }
+          break;
+      }
+
+      renderLCD();
+      updateGuideUI();
+    }
+
+    function triggerForwardMeasure() {
+      const userHp = parseFloat(ts.fsPrismH) || 0;
+      ts.pendingMeas = measurePhysical(userHp);
+
+      if (field.stationPos === '2' && field.prismPos === '1') {
+        progress.st2ClosureDone = true;
+        evaluateClosure(ts.pendingMeas, userHp);
+      }
+
+      flashScreen('>MIDIENDO.....', 'FS_MEAS_ACCEPT', 550);
+    }
+
+    // =========================================================================
+    // 8. MEMORIA Y EVALUACIÓN DEL DOCENTE
+    // =========================================================================
+    function savePointToMem(ptObj) {
+      if (!ts.activeFile) return;
+      const arr = ts.files[ts.activeFile];
+      const idx = arr.findIndex(p => p.pt === ptObj.pt);
+      if (idx >= 0) arr[idx] = { ...ptObj };
+      else arr.push({ ...ptObj });
+      updateMemoryUI();
+    }
+
+    function updateMemoryUI() {
+      const body = document.getElementById('memoryTableBody');
+      const badge = document.getElementById('memCountBadge');
+      const arr = ts.activeFile ? (ts.files[ts.activeFile] || []) : [];
+      badge.textContent = `${arr.length} pts`;
+      if (arr.length === 0) {
+        body.innerHTML = `<div class="text-slate-500 font-sans py-2">Aún no hay puntos registrados en el archivo.</div>`;
+        return;
+      }
+      body.innerHTML = arr.map(p => `
+        <div class="bg-slate-950 border border-slate-800 rounded-lg p-2">
+          <div class="flex justify-between font-bold text-amber-400">
+            <span>Pt ${p.pt}</span>
+            <span class="text-slate-300">[${p.desc}]</span>
+          </div>
+          <div class="grid grid-cols-3 text-[10px] text-slate-300 mt-0.5">
+            <span>N:${p.N.toFixed(3)}</span>
+            <span>E:${p.E.toFixed(3)}</span>
+            <span>Z:${p.Z.toFixed(3)}</span>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function evaluateClosure(meas, userHp) {
+      const orig = REAL_PTS['1'];
+      const dN = (meas.N - orig.N) * 1000;
+      const dE = (meas.E - orig.E) * 1000;
+      const dZ = (meas.Z - orig.Z) * 1000;
+      const d3D = Math.hypot(dN, dE, dZ);
+      const ok = d3D <= 10.0;
+
+      const card = document.getElementById('evalCard');
+      card.classList.remove('hidden', 'border-emerald-500/60', 'border-rose-500/60');
+      card.classList.add(ok ? 'border-emerald-500/60' : 'border-rose-500/60');
+
+      const pill = document.getElementById('evalPill');
+      pill.textContent = ok ? 'APROBADO ✓' : 'REVISAR ✕';
+      pill.className = ok
+        ? 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+        : 'px-2.5 py-0.5 rounded-full text-xs font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40';
+
+      document.getElementById('evalSummary').textContent = ok
+        ? '¡Excelente cierre! Las coordenadas medidas de Pt 1 desde Pt 2 coinciden dentro de la tolerancia (≤ 10 mm).'
+        : 'Se detectó error fuera de tolerancia al cerrar sobre Pt 1. Revisa el diagnóstico:';
+
+      document.getElementById('evN').textContent = meas.N.toFixed(3);
+      document.getElementById('evE').textContent = meas.E.toFixed(3);
+      document.getElementById('evZ').textContent = meas.Z.toFixed(3);
+
+      const f = (v) => `${v >= 0 ? '+' : ''}${v.toFixed(1)}mm`;
+      document.getElementById('evErrN').textContent = f(dN);
+      document.getElementById('evErrE').textContent = f(dE);
+      document.getElementById('evErrZ').textContent = f(dZ);
+      document.getElementById('evErr3D').textContent = `${d3D.toFixed(1)} mm`;
+
+      document.getElementById('evErrN').className = `font-bold ${Math.abs(dN) <= 10 ? 'text-emerald-400' : 'text-rose-400'}`;
+      document.getElementById('evErrE').className = `font-bold ${Math.abs(dE) <= 10 ? 'text-emerald-400' : 'text-rose-400'}`;
+      document.getElementById('evErrZ').className = `font-bold ${Math.abs(dZ) <= 10 ? 'text-emerald-400' : 'text-rose-400'}`;
+      document.getElementById('evErr3D').className = `font-bold ${ok ? 'text-emerald-400' : 'text-rose-400'}`;
+
+      const diags = [];
+      if (!field.isLeveled) diags.push('⚠️ El equipo no estaba nivelado en Pt 2.');
+      if (!field.isAimed) diags.push('⚠️ No colimaste (visaste) el prisma en Pt 1.');
+      const uHi = parseFloat(ts.occInstH) || 0;
+      if (Math.abs(uHi - REAL_INST_H['2']) > 0.002) {
+        diags.push(`⚠️ AL. INS incorrecta en Pt 2: ingresaste ${uHi.toFixed(3)} m en lugar de ${REAL_INST_H['2'].toFixed(3)} m.`);
+      }
+      if (Math.abs(userHp - field.realPrismH) > 0.002) {
+        diags.push(`⚠️ ALT. PR incorrecta: ingresaste ${userHp.toFixed(3)} m y el bastón marca ${field.realPrismH.toFixed(3)} m.`);
+      }
+      if (ts.occPt !== '2') diags.push(`⚠️ La estación ocupada cargada es Pt ${ts.occPt} en lugar de Pt 2.`);
+
+      document.getElementById('evDiag').innerHTML = diags.map(d =>
+        `<div class="bg-rose-500/10 border border-rose-500/30 text-rose-200 rounded-lg p-2">${d}</div>`
+      ).join('');
+    }
+
+    // =========================================================================
+    // 9. MODO GUIADO, RESALTADO DE BOTONES Y AUTOCOMPLETAR
+    // =========================================================================
+    function setAppMode(mode) {
+      appMode = mode;
+      const bG = document.getElementById('btnModeGuided');
+      const bE = document.getElementById('btnModeExam');
+      if (mode === 'guided') {
+        bG.className = 'px-3 py-1.5 rounded-lg bg-amber-500 text-slate-950 font-semibold transition';
+        bE.className = 'px-3 py-1.5 rounded-lg text-slate-300 hover:text-white transition';
+        document.getElementById('guidedCard').classList.remove('hidden');
+        document.getElementById('checklistCard').classList.remove('hidden');
+        document.getElementById('examCard').classList.add('hidden');
+      } else {
+        bE.className = 'px-3 py-1.5 rounded-lg bg-indigo-500 text-white font-semibold transition';
+        bG.className = 'px-3 py-1.5 rounded-lg text-slate-300 hover:text-white transition';
+        document.getElementById('guidedCard').classList.add('hidden');
+        document.getElementById('checklistCard').classList.add('hidden');
+        document.getElementById('examCard').classList.remove('hidden');
+      }
+      updateGuideUI();
+    }
+
+    function clearHighlights() {
+      document.querySelectorAll('.guide-highlight').forEach(el => el.classList.remove('guide-highlight'));
+    }
+
+    function highlightBtn(id) {
+      if (appMode !== 'guided' || !id) return;
+      const el = document.getElementById(id);
+      if (el) el.classList.add('guide-highlight');
+    }
+
+    function autoFillCurrentField() {
+      if (appMode !== 'guided' || !ts.editMode) return;
+      if (ts.screen === 'FILE_SELECT') ts.editBuffer = 'UTMACH';
+      else if (ts.screen === 'OCC_MAIN') {
+        if (ts.cursor === 0) ts.editBuffer = '1';
+        else if (ts.cursor === 1) ts.editBuffer = 'ESTACION';
+        else if (ts.cursor === 2) ts.editBuffer = REAL_INST_H[field.stationPos].toFixed(3);
+      } else if (ts.screen === 'OCC_NEZ_INPUT') {
+        const vals = ['9636500.000', '621100.000', '5.000'];
+        ts.editBuffer = vals[ts.nezStep];
+      } else if (ts.screen === 'BS_MAIN') {
+        if (ts.cursor === 0) ts.editBuffer = '0';
+        else if (ts.cursor === 1) ts.editBuffer = 'ESTACION';
+        else if (ts.cursor === 2) ts.editBuffer = field.realPrismH.toFixed(3);
+      } else if (ts.screen === 'BS_NEZ_INPUT') {
+        const vals = ['9636540.000', '621135.000', '5.150'];
+        ts.editBuffer = vals[ts.nezStep];
+      } else if (ts.screen === 'FS_MAIN') {
+        if (ts.cursor === 0) ts.editBuffer = field.stationPos === '1' ? '2' : '201';
+        else if (ts.cursor === 1) ts.editBuffer = field.stationPos === '1' ? 'ESTACION' : 'DETALLE';
+        else if (ts.cursor === 2) ts.editBuffer = field.realPrismH.toFixed(3);
+      }
+      renderLCD();
+    }
+
+    function updateGuideUI() {
+      clearHighlights();
+      const autoWrap = document.getElementById('autoFillWrap');
+      if (appMode === 'guided' && ts.editMode) autoWrap.classList.remove('hidden');
+      else autoWrap.classList.add('hidden');
+
+      let phase = 'Fase 1: Estación en Pt 1';
+      let text = '';
+      let hl = '';
+
+      if (!ts.powerOn) {
+        text = 'La estación está apagada. Presiona <strong>POWER</strong> para encenderla.';
+        hl = 'keyPOWER';
+      } else if (!progress.st1OccSaved) {
+        if (!field.isLeveled) {
+          text = 'Primero nivela la estación en el Panel de Campo pulsando <strong>Nivelar Equipo</strong>.';
+          hl = 'btnLevel';
+        } else if (ts.screen === 'THEODOLITE') {
+          text = 'Presiona <strong>MENU</strong> para entrar al Colector de Datos.';
+          hl = 'keyMENU';
+        } else if (ts.screen === 'MENU') {
+          text = 'Presiona <strong>F1</strong> para abrir <strong>COLECT. DATOS</strong>.';
+          hl = 'keyF1';
+        } else if (ts.screen === 'FILE_SELECT') {
+          text = ts.editMode
+            ? 'Escribe el nombre del archivo (ej. <strong>UTMACH</strong>) y presiona <strong>F4 [ENT]</strong>.'
+            : 'Presiona <strong>F1 (INGRE)</strong> para crear el archivo de trabajo.';
+          hl = ts.editMode ? 'keyF4' : 'keyF1';
+        } else if (ts.screen === 'COLECT_MENU') {
+          text = 'Presiona <strong>F1: INGR. DATOS. PTO</strong> para configurar la Estación 1.';
+          hl = 'keyF1';
+        } else if (ts.screen === 'OCC_MAIN') {
+          if (ts.editMode) {
+            text = 'Digita el valor del campo actual (o usa Autocompletar) y presiona <strong>F4 [ENT]</strong>.';
+            hl = 'keyF4';
+          } else if (!ts.occPt || !ts.occDesc || !ts.occInstH) {
+            text = 'Presiona <strong>F1 (INGRE)</strong> para llenar PT# = 1, IDENT = ESTACION y AL. INS = 1.452.';
+            hl = 'keyF1';
+          } else if (!ts.occCoords) {
+            text = 'Ahora presiona <strong>F4 (NEZPE)</strong> para ingresar las coordenadas UTM del Punto 1.';
+            hl = 'keyF4';
+          } else {
+            text = 'Presiona <strong>F3 (REG)</strong> para registrar la Estación 1.';
+            hl = 'keyF3';
+          }
+        } else if (ts.screen === 'OCC_NEZPE_MENU') {
+          text = 'Presiona <strong>F3 (NEZ)</strong> para digitar las coordenadas de Pt 1.';
+          hl = 'keyF3';
+        } else if (ts.screen === 'OCC_NEZ_INPUT') {
+          text = ts.editMode
+            ? 'Ingresa la coordenada actual de Pt 1 y presiona <strong>F4 [ENT]</strong>.'
+            : 'Presiona <strong>F1 (INGRE)</strong> para comenzar a digitar N, E y Z de Pt 1.';
+          hl = ts.editMode ? 'keyF4' : 'keyF1';
+        } else if (ts.screen === 'OCC_NEZ_REG_CONFIRM' || ts.screen === 'OCC_REG_CONFIRM' || ts.screen === 'OCC_OVERWRITE_CONFIRM') {
+          text = 'Confirma con <strong>F3 [SI]</strong>.';
+          hl = 'keyF3';
+        }
+      } else if (!progress.st1BsMeasured) {
+        phase = 'Fase 2: Ref. Atrás (Pt 0)';
+        if (ts.screen === 'COLECT_MENU') {
+          text = 'Presiona <strong>F2: REFER. ATRAS</strong> para orientar hacia el Punto 0.';
+          hl = 'keyF2';
+        } else if (ts.screen === 'BS_MAIN') {
+          if (ts.editMode) {
+            text = 'Digita el valor actual y presiona <strong>F4 [ENT]</strong>.';
+            hl = 'keyF4';
+          } else if (!ts.bsPt || !ts.bsDesc || !ts.bsPrismH) {
+            text = 'Presiona <strong>F1 (INGR)</strong> para llenar REF. AT = 0, DESCR = ESTACION y ALT. PR = 1.650.';
+            hl = 'keyF1';
+          } else if (!ts.bsCoords) {
+            text = 'Presiona <strong>F4 (ATR)</strong> para ingresar las coordenadas del Punto 0.';
+            hl = 'keyF4';
+          } else if (!field.isAimed) {
+            text = 'En el Panel de Campo, presiona <strong>Visar ⌖</strong> para apuntar al prisma en Pt 0.';
+            hl = 'btnAim';
+          } else {
+            text = 'Presiona <strong>F3 (MIDE)</strong> para medir la referencia atrás.';
+            hl = 'keyF3';
+          }
+        } else if (ts.screen === 'BS_ATR_MENU') {
+          text = 'Presiona <strong>F3 (NE/AZ)</strong> para ingresar las coordenadas de Pt 0.';
+          hl = 'keyF3';
+        } else if (ts.screen === 'BS_NEZ_INPUT') {
+          text = ts.editMode ? 'Digita la coordenada de Pt 0 y pulsa <strong>F4 [ENT]</strong>.' : 'Presiona <strong>F1 (INGRE)</strong> para digitar N, E, Z de Pt 0.';
+          hl = ts.editMode ? 'keyF4' : 'keyF1';
+        } else if (ts.screen === 'BS_MIDE_MODE') {
+          text = 'Presiona <strong>F3 (*NEZ)</strong> para medir y orientar el equipo.';
+          hl = 'keyF3';
+        } else {
+          text = 'Confirma con <strong>F3 [SI]</strong>.';
+          hl = 'keyF3';
+        }
+      } else if (!progress.pt2Saved) {
+        phase = 'Fase 3: Levantar Pt 2';
+        if (field.prismPos !== '2') {
+          text = 'En el Panel de Campo, mueve el Prisma al <strong>Pt 2</strong>.';
+          hl = 'btnPr2';
+        } else if (!field.isAimed) {
+          text = 'Presiona <strong>Visar ⌖</strong> hacia el prisma en Pt 2.';
+          hl = 'btnAim';
+        } else if (ts.screen === 'COLECT_MENU') {
+          text = 'Presiona <strong>F3: PUNTO ADEL/RAD</strong> para medir el Punto 2.';
+          hl = 'keyF3';
+        } else if (ts.screen === 'FS_MAIN') {
+          text = 'Con PT N = 2 y DESC = ESTACION listos, presiona <strong>F4 (TODO)</strong> para medir.';
+          hl = 'keyF4';
+        } else if (ts.screen === 'FS_MEAS_ACCEPT') {
+          text = 'Presiona <strong>F3 [SI]</strong> para guardar las coordenadas de Pt 2 en memoria.';
+          hl = 'keyF3';
+        }
+      } else if (!progress.movedToPt2) {
+        phase = 'Fase 4: Cambio de Estación';
+        text = 'Presiona <strong>Trasladar a Pt 2</strong> en el Panel de Campo para cambiar físicamente la estación.';
+        hl = 'btnTransfer';
+      } else if (!progress.st2OccSaved) {
+        phase = 'Fase 4: Estacionar en Pt 2';
+        if (!field.isLeveled) {
+          text = 'Nivela nuevamente el equipo en Pt 2 pulsando <strong>Nivelar Equipo</strong>.';
+          hl = 'btnLevel';
+        } else if (ts.screen === 'FS_MAIN') {
+          text = 'Presiona <strong>ESC</strong> para regresar al menú COLECT. DATOS.';
+          hl = 'keyESC';
+        } else if (ts.screen === 'COLECT_MENU') {
+          text = 'Presiona <strong>F1: INGR. DATOS. PTO</strong> para cargar Pt 2 desde LIST.';
+          hl = 'keyF1';
+        } else if (ts.screen === 'OCC_MAIN') {
+          if (ts.occPt !== '2') {
+            text = 'Presiona <strong>F4 (NEZPE)</strong> para buscar el Punto 2 en la memoria.';
+            hl = 'keyF4';
+          } else if (ts.editMode) {
+            text = 'Digita la nueva altura del flexómetro (<strong>1.563</strong>) y pulsa <strong>F4 [ENT]</strong>.';
+            hl = 'keyF4';
+          } else if (ts.occInstH !== '1.563') {
+            text = 'Presiona <strong>F1 (INGRE)</strong> sobre AL. INS para actualizarla a <strong>1.563</strong>.';
+            hl = 'keyF1';
+          } else {
+            text = 'Presiona <strong>F3 (REG)</strong> para registrar la nueva Estación 2.';
+            hl = 'keyF3';
+          }
+        } else if (ts.screen === 'OCC_NEZPE_MENU') {
+          text = 'Presiona <strong>F2 (LIST)</strong> para seleccionar Pt 2 de la memoria.';
+          hl = 'keyF2';
+        } else if (ts.screen === 'PT_LIST') {
+          text = 'Usa ▲/▼ para marcar <strong>Pt 2</strong> y presiona <strong>F4 (INTRO)</strong>.';
+          hl = 'keyF4';
+        } else {
+          text = 'Confirma con <strong>F3 [SI]</strong>.';
+          hl = 'keyF3';
+        }
+      } else if (!progress.st2ClosureDone) {
+        phase = 'Fase 5: Cierre sobre Pt 1';
+        if (ts.screen === 'COLECT_MENU') {
+          text = 'Presiona <strong>F2: REFER. ATRAS</strong> para orientar y comprobar cierre hacia Pt 1.';
+          hl = 'keyF2';
+        } else if (ts.screen === 'BS_MAIN') {
+          if (ts.bsPt !== '1') {
+            text = 'Presiona <strong>F4 (ATR)</strong> para cargar el Punto 1 desde LIST.';
+            hl = 'keyF4';
+          } else if (!field.isAimed) {
+            text = 'Presiona <strong>Visar ⌖</strong> en el Panel de Campo hacia el prisma en Pt 1.';
+            hl = 'btnAim';
+          } else {
+            text = 'Presiona <strong>F3 (MIDE)</strong> para comprobar las coordenadas de cierre.';
+            hl = 'keyF3';
+          }
+        } else if (ts.screen === 'BS_ATR_MENU') {
+          text = 'Presiona <strong>F2 (LIST)</strong> para seleccionar Pt 1.';
+          hl = 'keyF2';
+        } else if (ts.screen === 'PT_LIST') {
+          text = 'Marca <strong>Pt 1</strong> y presiona <strong>F4 (INTRO)</strong>.';
+          hl = 'keyF4';
+        } else if (ts.screen === 'BS_MIDE_MODE') {
+          text = 'Presiona <strong>F3 (*NEZ)</strong> para medir Pt 1 y evaluar el cierre.';
+          hl = 'keyF3';
+        } else {
+          text = 'Confirma con <strong>F3 [SI]</strong>.';
+          hl = 'keyF3';
+        }
+      } else {
+        phase = '¡Práctica Completada!';
+        text = '¡Excelente! Revisa el resultado de evaluación arriba. También puedes comprobar en <strong>F3: PUNTO ADEL/RAD</strong> o cambiar a <strong>Modo Evaluación</strong>.';
+      }
+
+      document.getElementById('guidePhaseBadge').textContent = phase;
+      document.getElementById('guideText').innerHTML = text;
+      highlightBtn(hl);
+
+      const items = [
+        { done: progress.st1OccSaved, t: '1. Crear archivo y registrar Estación 1 (Pt 1)' },
+        { done: progress.st1BsMeasured, t: '2. Configurar y medir Referencia Atrás (Pt 0)' },
+        { done: progress.pt2Saved, t: '3. Levantar y guardar Punto de Cambio (Pt 2)' },
+        { done: progress.st2OccSaved, t: '4. Trasladar a Pt 2, cargar por LIST y actualizar AL. INS' },
+        { done: progress.st2ClosureDone, t: '5. Cargar Pt 1 por LIST, medir *NEZ y comprobar cierre' }
+      ];
+      document.getElementById('phaseList').innerHTML = items.map(it => `
+        <div class="flex items-start gap-2 p-2 rounded-xl border ${it.done ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-200' : 'bg-slate-950/60 border-slate-800 text-slate-400'}">
+          <span class="font-bold ${it.done ? 'text-emerald-400' : 'text-slate-600'}">${it.done ? '✓' : '○'}</span>
+          <span>${it.t}</span>
+        </div>
+      `).join('');
+    }
+
+    // =========================================================================
+    // 10. TOAST, REINICIO Y TECLADO FÍSICO
+    // =========================================================================
+    function showToast(msg, color = 'slate') {
+      const box = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const map = {
+        emerald: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-200',
+        amber: 'bg-amber-950/95 border-amber-500/50 text-amber-200',
+        red: 'bg-rose-950/95 border-rose-500/50 text-rose-200',
+        sky: 'bg-sky-950/95 border-sky-500/50 text-sky-200',
+        slate: 'bg-slate-900/95 border-slate-700 text-slate-200'
+      };
+      el.className = `px-3.5 py-2 rounded-xl border text-xs font-medium shadow-2xl max-w-xs transition-all duration-300 ${map[color] || map.slate}`;
+      el.textContent = msg;
+      box.appendChild(el);
+      setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 3200);
+    }
+
+    function resetPractice() {
+      initState();
+      document.getElementById('evalCard').classList.add('hidden');
+      updateFieldUI();
+      updateMemoryUI();
+      renderLCD();
+      updateGuideUI();
+      showToast('Práctica reiniciada.', 'slate');
+    }
+
+    window.addEventListener('keydown', (e) => {
+      if (!ts.powerOn) return;
+      if (e.key === 'F1') { e.preventDefault(); pressF(1); }
+      else if (e.key === 'F2') { e.preventDefault(); pressF(2); }
+      else if (e.key === 'F3') { e.preventDefault(); pressF(3); }
+      else if (e.key === 'F4') { e.preventDefault(); pressF(4); }
+      else if (e.key === 'Enter') { e.preventDefault(); pressEnt(); }
+      else if (e.key === 'Escape') { e.preventDefault(); pressEsc(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); pressArrow('up'); }
+      else if (e.key === 'ArrowDown') { e.preventDefault(); pressArrow('down'); }
+      else if (e.key === 'Backspace' && ts.editMode) {
+        e.preventDefault();
+        ts.editBuffer = ts.editBuffer.slice(0, -1);
+        renderLCD();
+      } else if (/^[a-zA-Z0-9.\- ]$/.test(e.key) && ts.editMode) {
+        pressKeyChar(e.key);
+      }
+    });
+
+    window.onload = function () {
+      initState();
+      updateFieldUI();
+      updateMemoryUI();
+      renderLCD();
+      updateGuideUI();
+    };
+  </script>
+</body>
+</html>
